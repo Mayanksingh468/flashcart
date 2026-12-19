@@ -5,6 +5,7 @@ const useTls = redisUrl.startsWith('rediss://');
 
 const redis = new Redis(redisUrl, {
   maxRetriesPerRequest: null, // required for BullMQ
+  enableReadyCheck: false,
   ...(useTls ? { tls: {} } : {}),
 });
 
