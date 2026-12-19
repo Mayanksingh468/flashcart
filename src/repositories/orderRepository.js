@@ -13,7 +13,7 @@ async function findOrderByIdAndUser(orderId, userId) {
 }
 
 async function updateOrderStatus(orderId, status) {
-  return Order.findByIdAndUpdate(orderId, { status }, { new: true }).lean();
+  return Order.findByIdAndUpdate(orderId, { status }, { returnDocument: 'after' }).lean();
 }
 
 module.exports = {
