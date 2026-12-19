@@ -1,6 +1,7 @@
 const orderRepository = require('../repositories/orderRepository');
 const productRepository = require('../repositories/productRepository');
 const { invalidateProductCache } = require('./productService');
+const { enqueueOrderPayment } = require('../queues/orderQueue');
 
 async function createOrder({ userId, productId, quantity, idempotencyKey }) {
   const qty = Number(quantity);
@@ -26,8 +27,9 @@ async function createOrder({ userId, productId, quantity, idempotencyKey }) {
 
   const totalPrice = Number(product.price) * qty;
 
+  let order;
   try {
-    return await orderRepository.createOrder({
+    order = await orderRepository.createOrder({
       userId,
       productId,
       quantity: qty,
@@ -42,6 +44,16 @@ async function createOrder({ userId, productId, quantity, idempotencyKey }) {
     }
     throw err;
   }
+
+  await enqueueOrderPayment({
+    orderId: String(order._id),
+    userId: String(userId),
+    productId: String(productId),
+    quantity: qty,
+    amount: totalPrice,
+  });
+
+  return order;
 }
 
 async function getOrderById(orderId, userId) {
