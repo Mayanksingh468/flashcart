@@ -17,7 +17,7 @@ async function decrementStockAtomic(productId, quantity) {
   return Product.findOneAndUpdate(
     { _id: productId, stock: { $gte: quantity } },
     { $inc: { stock: -quantity } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 
@@ -26,7 +26,7 @@ async function incrementStock(productId, quantity) {
   return Product.findByIdAndUpdate(
     productId,
     { $inc: { stock: quantity } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 
