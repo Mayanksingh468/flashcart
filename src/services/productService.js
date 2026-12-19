@@ -1,25 +1,37 @@
-const productRepo = require('../repositories/productRepository');
+const redis = require('../config/redis');
+const productRepository = require('../repositories/productRepository');
+
+const PRODUCT_TTL_SECONDS = 30;
 
 async function createProduct(data) {
-  const { name, sku, price, stock } = data || {};
-  if (!name || !sku || price == null || stock == null) {
-    const err = new Error('name, sku, price, and stock are required');
-    err.status = 400;
-    throw err;
-  }
-  return productRepo.createProduct({ name, sku, price, stock });
+  return productRepository.createProduct(data);
 }
 
 async function listProducts() {
-  return productRepo.findAllProducts();
+  return productRepository.listProducts();
 }
 
 async function getProductById(id) {
-  return productRepo.findProductById(id);
+  const cacheKey = `product:${id}`;
+  const cached = await redis.get(cacheKey);
+  if (cached) {
+    return JSON.parse(cached);
+  }
+
+  const product = await productRepository.findProductById(id);
+  if (product) {
+    await redis.set(cacheKey, JSON.stringify(product), 'EX', PRODUCT_TTL_SECONDS);
+  }
+  return product;
+}
+
+async function invalidateProductCache(id) {
+  await redis.del(`product:${id}`);
 }
 
 module.exports = {
   createProduct,
   listProducts,
   getProductById,
+  invalidateProductCache,
 };

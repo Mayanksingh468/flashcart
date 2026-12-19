@@ -1,10 +1,17 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
+const { createRateLimiter } = require('../middleware/rateLimit');
 const { createOrder, getOrderById } = require('../services/orderService');
 
 const router = express.Router();
 
-router.post('/', requireAuth, async (req, res, next) => {
+const orderRateLimit = createRateLimiter({
+  keyPrefix: 'orders',
+  limit: 10,
+  windowSeconds: 60,
+});
+
+router.post('/', requireAuth, orderRateLimit, async (req, res, next) => {
   try {
     const idempotencyKey = req.header('Idempotency-Key');
     if (!idempotencyKey) {

@@ -1,55 +1,51 @@
-const productRepo = require('../repositories/productRepository');
-const orderRepo = require('../repositories/orderRepository');
+const orderRepository = require('../repositories/orderRepository');
+const productRepository = require('../repositories/productRepository');
+const { invalidateProductCache } = require('./productService');
 
 async function createOrder({ userId, productId, quantity, idempotencyKey }) {
   const qty = Number(quantity);
-  if (!productId || !Number.isInteger(qty) || qty < 1) {
-    const err = new Error('productId and positive integer quantity are required');
-    err.status = 400;
+  if (!productId || !Number.isInteger(qty) || qty <= 0) {
+    const err = new Error('Invalid productId or quantity');
+    err.statusCode = 400;
     throw err;
   }
 
-  const existing = await orderRepo.findOrderByIdempotencyKey(idempotencyKey);
+  const existing = await orderRepository.findOrderByIdempotencyKey(idempotencyKey);
   if (existing) {
     return existing;
   }
 
-  const product = await productRepo.findProductById(productId);
+  const product = await productRepository.decrementStockAtomic(productId, qty);
   if (!product) {
-    const err = new Error('Product not found');
-    err.status = 404;
+    const err = new Error('Insufficient stock');
+    err.statusCode = 409;
     throw err;
   }
 
-  const reserved = await productRepo.decrementStockAtomic(productId, qty);
-  if (!reserved) {
-    const err = new Error('Insufficient stock');
-    err.status = 409;
-    throw err;
-  }
+  await invalidateProductCache(productId);
+
+  const totalPrice = Number(product.price) * qty;
 
   try {
-    return await orderRepo.createOrder({
+    return await orderRepository.createOrder({
       userId,
       productId,
       quantity: qty,
-      totalPrice: product.price * qty,
+      totalPrice,
       idempotencyKey,
       status: 'pending',
     });
   } catch (err) {
-    if (err.code === 11000) {
-      await productRepo.incrementStock(productId, qty);
-      const duplicate = await orderRepo.findOrderByIdempotencyKey(idempotencyKey);
-      if (duplicate) return duplicate;
+    if (err && err.code === 11000) {
+      const dup = await orderRepository.findOrderByIdempotencyKey(idempotencyKey);
+      if (dup) return dup;
     }
-    await productRepo.incrementStock(productId, qty);
     throw err;
   }
 }
 
 async function getOrderById(orderId, userId) {
-  return orderRepo.findOrderByIdAndUser(orderId, userId);
+  return orderRepository.findOrderByIdAndUser(orderId, userId);
 }
 
 module.exports = {
